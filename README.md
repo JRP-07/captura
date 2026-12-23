@@ -13,7 +13,16 @@ Toma una captura de pantalla con un atajo de teclado, se la manda a una IA y mue
 
 ## Requisitos
 
-- Escritorio **COSMIC** (Pop!_OS), por `cosmic-screenshot`
+- Una herramienta de capturas. Se usa la primera que funcione, en este orden:
+
+  | Herramienta | Escritorio |
+  |---|---|
+  | `cosmic-screenshot` | COSMIC (Pop!_OS) |
+  | `gnome-screenshot` | GNOME |
+  | `spectacle` | KDE Plasma |
+  | `grim` | Sway, Hyprland y otros wlroots |
+  | `scrot` | X11 |
+
 - `bash`, `python3`, `notify-send` (libnotify), `systemd`
 - Para `captura`: Claude Code instalado y con sesión iniciada
 - Para `captura-api`: una clave de [Gemini](https://aistudio.google.com/apikey) y, opcionalmente, una de [OpenRouter](https://openrouter.ai/keys)
@@ -42,7 +51,7 @@ chmod 600 ~/.config/captura/gemini_key
 
 ### Atajo de teclado
 
-En COSMIC: **Configuración → Teclado → Atajos de teclado → Atajos personalizados**, y añade un atajo con el comando `captura` (o `captura-api`).
+Asigna el comando `captura` (o `captura-api`) a un atajo personalizado en la configuración de teclado de tu escritorio. En COSMIC: **Configuración → Teclado → Atajos de teclado → Atajos personalizados**.
 
 ## Configuración
 

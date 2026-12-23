@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Captura de pantalla completa (COSMIC) sin robar el foco, se la manda directo
+# Captura de pantalla completa (COSMIC, GNOME, KDE, wlroots o X11) sin robar el foco, se la manda directo
 # a Claude (CLI `claude -p`, sin claves de API) y muestra la respuesta en una notificación.
 #
 # Modelo: variable MODELO (por defecto opus). Esfuerzo: variable ESFUERZO (por defecto low).
@@ -13,10 +13,22 @@ PROMPT="${PROMPT:-Resume brevemente lo que se ve en esta captura de pantalla. Si
 mkdir -p "$dir"
 echo "$(date +%T) lanzado" >> "$log"
 
+tomar_captura() {
+    local img destino="$dir/captura-$(date +%Y%m%d-%H%M%S).png"
+    if command -v cosmic-screenshot >/dev/null; then
+        img=$(systemd-run --user --scope --quiet --unit="app-captura-$$.scope" \
+            cosmic-screenshot --interactive=false --modal=false --notify=false --save-dir "$dir")
+        [ -f "$img" ] && { echo "$img"; return; }
+    fi
+    for cmd in "gnome-screenshot -f" "spectacle -b -n -f -o" "grim" "scrot"; do
+        command -v "${cmd%% *}" >/dev/null && $cmd "$destino" && [ -f "$destino" ] && { echo "$destino"; return; }
+    done
+    return 1
+}
+
 aviso() { notify-send -t 8000 "Captura" "$1"; }
 
-img=$(systemd-run --user --scope --quiet --unit="app-captura-$$.scope" \
-    cosmic-screenshot --interactive=false --modal=false --notify=false --save-dir "$dir" 2>>"$log")
+img=$(tomar_captura 2>>"$log")
 if [ ! -f "$img" ]; then
     aviso "No se pudo tomar la captura"
     exit 1

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Captura de pantalla completa (COSMIC) sin robar el foco, la manda a Gemini
+# Captura de pantalla completa (COSMIC, GNOME, KDE, wlroots o X11) sin robar el foco, la manda a Gemini
 # y muestra el resumen/respuesta en una notificación.
 #
 # Claves de API: ~/.config/captura/gemini_key (una por línea, permisos 600;
@@ -17,6 +17,19 @@ PROMPT="${PROMPT:-Resume brevemente lo que se ve en esta captura de pantalla. Si
 mkdir -p "$dir"
 echo "$(date +%T) lanzado" >> "$log"
 
+tomar_captura() {
+    local img destino="$dir/captura-$(date +%Y%m%d-%H%M%S).png"
+    if command -v cosmic-screenshot >/dev/null; then
+        img=$(systemd-run --user --scope --quiet --unit="app-captura-$$.scope" \
+            cosmic-screenshot --interactive=false --modal=false --notify=false --save-dir "$dir")
+        [ -f "$img" ] && { echo "$img"; return; }
+    fi
+    for cmd in "gnome-screenshot -f" "spectacle -b -n -f -o" "grim" "scrot"; do
+        command -v "${cmd%% *}" >/dev/null && $cmd "$destino" && [ -f "$destino" ] && { echo "$destino"; return; }
+    done
+    return 1
+}
+
 aviso() { notify-send ${id:+-r "$id"} -t 15000 "Captura" "$1"; }
 
 GEMINI_API_KEY="${GEMINI_API_KEY:-$(cat "$HOME/.config/captura/gemini_key" 2>/dev/null)}"
@@ -28,9 +41,7 @@ if [ -z "$GEMINI_API_KEY" ] && [ -z "$OPENROUTER_API_KEY" ]; then
 fi
 export GEMINI_API_KEY OPENROUTER_API_KEY MODELO MODELO_OR PROMPT
 
-# El portal identifica al llamador por su scope de systemd; sin app id lo rechaza.
-img=$(systemd-run --user --scope --quiet --unit="app-captura-$$.scope" \
-    cosmic-screenshot --interactive=false --modal=false --notify=false --save-dir "$dir" 2>>"$log")
+img=$(tomar_captura 2>>"$log")
 if [ ! -f "$img" ]; then
     aviso "No se pudo tomar la captura"
     exit 1
