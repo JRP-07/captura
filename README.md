@@ -30,7 +30,7 @@ Toma una captura de pantalla con un atajo de teclado, se la manda a una IA y mue
 ## Instalación
 
 ```bash
-git clone https://github.com/JRP0-7/captura.git
+git clone https://github.com/JRP-07/captura.git
 cd captura
 install -m 755 bin/captura bin/captura-api ~/.local/bin/
 ```
