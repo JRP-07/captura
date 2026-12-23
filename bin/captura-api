@@ -1,0 +1,110 @@
+#!/usr/bin/env bash
+# Captura de pantalla completa (COSMIC) sin robar el foco, la manda a Gemini
+# y muestra el resumen/respuesta en una notificación.
+#
+# Claves de API: ~/.config/captura/gemini_key (una por línea, permisos 600;
+#   la primera es la principal, las demás son respaldo)
+#   o variable de entorno GEMINI_API_KEY.
+# Respaldo final opcional: ~/.config/captura/openrouter_key (modelo con visión,
+#   variable MODELO_OR, por defecto google/gemma-3-27b-it:free).
+# Modelo: variable MODELO (por defecto gemini-2.5-flash).
+# Prompt: variable PROMPT (por defecto: resumir/explicar lo que hay en pantalla).
+
+dir="$HOME/Imágenes/Capturas"
+log=/tmp/captura.log
+MODELO="${MODELO:-gemini-2.5-flash}"
+PROMPT="${PROMPT:-Resume brevemente lo que se ve en esta captura de pantalla. Si hay un error, explica la causa y cómo arreglarlo. Si hay una pregunta o petición, respóndela. Responde en español, máximo 60 palabras.}"
+mkdir -p "$dir"
+echo "$(date +%T) lanzado" >> "$log"
+
+aviso() { notify-send ${id:+-r "$id"} -t 15000 "Captura" "$1"; }
+
+GEMINI_API_KEY="${GEMINI_API_KEY:-$(cat "$HOME/.config/captura/gemini_key" 2>/dev/null)}"
+OPENROUTER_API_KEY="${OPENROUTER_API_KEY:-$(head -n1 "$HOME/.config/captura/openrouter_key" 2>/dev/null)}"
+MODELO_OR="${MODELO_OR:-google/gemma-3-27b-it:free}"
+if [ -z "$GEMINI_API_KEY" ] && [ -z "$OPENROUTER_API_KEY" ]; then
+    aviso "Faltan claves: ~/.config/captura/gemini_key"
+    exit 1
+fi
+export GEMINI_API_KEY OPENROUTER_API_KEY MODELO MODELO_OR PROMPT
+
+# El portal identifica al llamador por su scope de systemd; sin app id lo rechaza.
+img=$(systemd-run --user --scope --quiet --unit="app-captura-$$.scope" \
+    cosmic-screenshot --interactive=false --modal=false --notify=false --save-dir "$dir" 2>>"$log")
+if [ ! -f "$img" ]; then
+    aviso "No se pudo tomar la captura"
+    exit 1
+fi
+
+id=$(notify-send -p -t 30000 "Captura" "Analizando…")
+
+respuesta=$(python3 - "$img" 2>>"$log" <<'PY'
+import base64, json, os, sys, urllib.request, urllib.error
+
+img = base64.b64encode(open(sys.argv[1], "rb").read()).decode()
+body = {
+    "systemInstruction": {"parts": [{"text": "Analizas capturas de pantalla. Lee con cuidado todo el texto relevante, incluidos números, símbolos y opciones, antes de responder. Ignora menús y elementos que no afecten la pregunta. No inventes lo que no se lea: dilo. Responde sin formato Markdown."}]},
+    "contents": [{"parts": [
+        {"inline_data": {"mime_type": "image/png", "data": img}},
+        {"text": os.environ["PROMPT"]},
+    ]}],
+    "generationConfig": {"temperature": 0.2},
+}
+
+# Una clave por línea. Cada modelo se prueba con todas las claves antes de pasar al siguiente.
+claves = [k.strip() for k in os.environ.get("GEMINI_API_KEY", "").splitlines() if k.strip()]
+modelos = [os.environ["MODELO"], "gemini-flash-lite-latest", "gemini-3.5-flash-lite"]
+for modelo in dict.fromkeys(modelos):
+    for n, clave in enumerate(claves, 1):
+        req = urllib.request.Request(
+            f"https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent",
+            data=json.dumps(body).encode(),
+            headers={"Content-Type": "application/json", "x-goog-api-key": clave},
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=12) as r:
+                data = json.load(r)
+            print(data["candidates"][0]["content"]["parts"][0]["text"].strip())
+            sys.exit(0)
+        except urllib.error.HTTPError as e:
+            print(f"ERROR HTTP {e.code} (clave {n}, {modelo}): {e.read().decode()[:300]}", file=sys.stderr)
+            if e.code in (404, 500, 503):
+                break  # modelo caído o retirado: otra clave no ayuda
+        except (TimeoutError, urllib.error.URLError) as e:
+            print(f"ERROR de red (clave {n}, {modelo}): {e!r}", file=sys.stderr)
+            break
+        except Exception as e:
+            print(f"ERROR (clave {n}, {modelo}): {e!r}", file=sys.stderr)
+
+# Respaldo final: OpenRouter (solo si fallaron todas las claves de Gemini).
+clave_or = os.environ.get("OPENROUTER_API_KEY", "").strip()
+if clave_or:
+    payload = {"model": os.environ["MODELO_OR"], "messages": [{"role": "user", "content": [
+        {"type": "text", "text": os.environ["PROMPT"]},
+        {"type": "image_url", "image_url": {"url": "data:image/png;base64," + img}},
+    ]}]}
+    req = urllib.request.Request(
+        "https://openrouter.ai/api/v1/chat/completions",
+        data=json.dumps(payload).encode(),
+        headers={"Content-Type": "application/json", "Authorization": f"Bearer {clave_or}"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=40) as r:
+            data = json.load(r)
+        print(data["choices"][0]["message"]["content"].strip())
+        sys.exit(0)
+    except urllib.error.HTTPError as e:
+        print(f"ERROR HTTP {e.code} (OpenRouter): {e.read().decode()[:300]}", file=sys.stderr)
+    except Exception as e:
+        print(f"ERROR (OpenRouter): {e!r}", file=sys.stderr)
+PY
+)
+
+if [ -z "$respuesta" ]; then
+    aviso "Gemini no respondió. Revisa /tmp/captura.log"
+    exit 1
+fi
+
+echo "$respuesta" >> "$log"
+echo "$respuesta"
+aviso "$respuesta"

@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Captura de pantalla completa (COSMIC) sin robar el foco, se la manda directo
+# a Claude (CLI `claude -p`, sin claves de API) y muestra la respuesta en una notificación.
+#
+# Modelo: variable MODELO (por defecto opus). Esfuerzo: variable ESFUERZO (por defecto low).
+# Prompt: variable PROMPT (por defecto: resumir/explicar lo que hay en pantalla).
+
+dir="$HOME/Imágenes/Capturas"
+log=/tmp/captura.log
+MODELO="${MODELO:-opus}"
+ESFUERZO="${ESFUERZO:-low}"
+PROMPT="${PROMPT:-Resume brevemente lo que se ve en esta captura de pantalla. Si hay un error, explica la causa y cómo arreglarlo. Si hay una pregunta o petición, respóndela. Responde en español, máximo 60 palabras.}"
+mkdir -p "$dir"
+echo "$(date +%T) lanzado" >> "$log"
+
+aviso() { notify-send -t 8000 "Captura" "$1"; }
+
+img=$(systemd-run --user --scope --quiet --unit="app-captura-$$.scope" \
+    cosmic-screenshot --interactive=false --modal=false --notify=false --save-dir "$dir" 2>>"$log")
+if [ ! -f "$img" ]; then
+    aviso "No se pudo tomar la captura"
+    exit 1
+fi
+
+id=$(notify-send -p -t 30000 "Captura" "Analizando…")
+
+aviso() { notify-send -r "$id" -t 15000 "Captura" "$1"; }
+
+respuesta=$(python3 -c '
+import base64, json, sys
+data = base64.b64encode(open(sys.argv[1], "rb").read()).decode()
+print(json.dumps({"type": "user", "message": {"role": "user", "content": [
+    {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": data}},
+    {"type": "text", "text": sys.argv[2]},
+]}}))' "$img" "$PROMPT" 2>>"$log" |
+    claude -p --model "$MODELO" --effort "$ESFUERZO" --safe-mode --strict-mcp-config --tools "" \
+        --no-session-persistence --input-format stream-json --output-format stream-json --verbose \
+        --system-prompt "Analizas capturas de pantalla. Lee con cuidado todo el texto relevante, incluidos números, símbolos y opciones, antes de responder. Ignora menús y elementos que no afecten la pregunta. No inventes lo que no se lea: dilo. Responde solo con la respuesta, sin formato Markdown." 2>>"$log" |
+    python3 -c '
+import json, sys
+for line in sys.stdin:
+    data = json.loads(line)
+    if data.get("type") == "result":
+        text = (data.get("result") or "").strip()
+        print(text, file=sys.stderr if data.get("is_error") else sys.stdout)' 2>>"$log")
+
+if [ -z "$respuesta" ]; then
+    aviso "Claude no respondió. Revisa /tmp/captura.log"
+    exit 1
+fi
+
+echo "$respuesta" >> "$log"
+echo "$respuesta"
+aviso "$respuesta"

@@ -1,0 +1,6 @@
+*_key
+*.key
+.env
+*.bak
+*.png
+*.log
