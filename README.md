@@ -53,6 +53,22 @@ chmod 600 ~/.config/captura/gemini_key
 
 Asigna el comando `captura` (o `captura-api`) a un atajo personalizado en la configuración de teclado de tu escritorio. En COSMIC: **Configuración → Teclado → Atajos de teclado → Atajos personalizados**.
 
+## Windows
+
+La carpeta `windows/` tiene la versión con Gemini (respaldo en OpenRouter). No abre ventanas ni quita el foco a la app en la que estás.
+
+1. Copia `windows/captura.vbs` y `windows/captura-api.ps1` a una misma carpeta, por ejemplo `C:\Users\<tú>\captura\`.
+2. Guarda tu clave de Gemini en `%USERPROFILE%\.config\captura\gemini_key` (y opcionalmente la de OpenRouter en `openrouter_key`).
+3. Crea un acceso directo en el Escritorio o en el menú Inicio con este destino:
+
+   ```
+   wscript.exe "C:\Users\<tú>\captura\captura.vbs"
+   ```
+
+4. En las propiedades del acceso directo, asígnale una **Tecla de método abreviado** (por ejemplo `Ctrl+Alt+C`).
+
+Las capturas se guardan en `Imágenes\Capturas` y el registro en `%TEMP%\captura.log`. Las variables `PROMPT`, `MODELO` y `MODELO_OR` funcionan igual que en Linux.
+
 ## Configuración
 
 Todo se ajusta con variables de entorno:
