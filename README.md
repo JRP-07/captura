@@ -2,19 +2,33 @@
 
 [English](README.en.md)
 
-Toma una captura de pantalla con un atajo de teclado, se la manda a una IA y muestra la respuesta en una notificación. Sin abrir ventanas ni robar el foco.
+Pulsa un atajo de teclado: se toma una captura de pantalla, se la manda a una IA y la respuesta aparece en una notificación. No se abre ninguna ventana y la app en la que estás no pierde el foco.
 
 Útil para entender un error en la terminal, resumir lo que hay en pantalla o responder una pregunta que tienes delante.
 
-## Scripts
+## Cómo funciona
 
-| Script | Backend | Necesita clave de API |
-|---|---|---|
-| `bin/captura` | [Claude Code](https://claude.com/claude-code) (`claude -p`) | No, usa tu sesión de Claude Code |
-| `bin/captura-api` | Gemini, con respaldo en OpenRouter | Sí |
+1. Pulsas tu atajo (por ejemplo `Ctrl+Alt+C`).
+2. Aparece una notificación "Analizando…".
+3. Unos segundos después, esa notificación cambia por la respuesta de la IA (máximo unas 60 palabras por defecto).
 
-## Requisitos
+La captura queda guardada por si la necesitas, y cada respuesta se anota en un registro.
 
+## Elige una versión
+
+| Versión | Sistema | IA | Necesita |
+|---|---|---|---|
+| `bin/captura` | Linux | Claude, a través de [Claude Code](https://claude.com/claude-code) | Claude Code instalado y con sesión iniciada; no necesita clave de API |
+| `bin/captura-api` | Linux | Gemini, con OpenRouter como respaldo | Una clave de API de Gemini (gratis con límites) |
+| `windows/` | Windows 10 y 11 | Gemini, con OpenRouter como respaldo | Una clave de API de Gemini |
+
+Si ya usas Claude Code, la más simple es `captura`. Si no, usa `captura-api` con una clave gratuita de Gemini.
+
+## Linux
+
+### 1. Requisitos
+
+- `bash`, `python3`, `notify-send` (paquete `libnotify-bin` o `libnotify`) y `systemd`.
 - Una herramienta de capturas. Se usa la primera que funcione, en este orden:
 
   | Herramienta | Escritorio |
@@ -25,11 +39,7 @@ Toma una captura de pantalla con un atajo de teclado, se la manda a una IA y mue
   | `grim` | Sway, Hyprland y otros wlroots |
   | `scrot` | X11 |
 
-- `bash`, `python3`, `notify-send` (libnotify), `systemd`
-- Para `captura`: Claude Code instalado y con sesión iniciada
-- Para `captura-api`: una clave de [Gemini](https://aistudio.google.com/apikey) y, opcionalmente, una de [OpenRouter](https://openrouter.ai/keys)
-
-## Instalación
+### 2. Instalar
 
 ```bash
 git clone https://github.com/JRP-07/captura.git
@@ -37,63 +47,130 @@ cd captura
 install -m 755 bin/captura bin/captura-api ~/.local/bin/
 ```
 
-Comprueba que `~/.local/bin` esté en tu `PATH`.
+Comprueba que `~/.local/bin` esté en tu `PATH` (`echo $PATH`). Si no está, añade `export PATH="$HOME/.local/bin:$PATH"` a tu `~/.bashrc` y abre una terminal nueva.
 
-### Claves (solo `captura-api`)
+### 3. Configurar la IA
 
-```bash
-mkdir -p ~/.config/captura
-echo "TU_CLAVE_GEMINI" > ~/.config/captura/gemini_key
-chmod 600 ~/.config/captura/gemini_key
-```
+**Con `captura` (Claude):** no hay nada que configurar si `claude` funciona en tu terminal y ya iniciaste sesión. Pruébalo con `claude -p "hola"`.
 
-- `gemini_key` acepta varias claves, una por línea: la primera es la principal y las demás son respaldo.
-- `openrouter_key` (opcional) se usa si fallan todas las claves de Gemini.
-- También puedes usar las variables de entorno `GEMINI_API_KEY` y `OPENROUTER_API_KEY`.
+**Con `captura-api` (Gemini):**
 
-### Atajo de teclado
+1. Crea una clave en https://aistudio.google.com/apikey.
+2. Guárdala:
 
-Asigna el comando `captura` (o `captura-api`) a un atajo personalizado en la configuración de teclado de tu escritorio. En COSMIC: **Configuración → Teclado → Atajos de teclado → Atajos personalizados**.
+   ```bash
+   mkdir -p ~/.config/captura
+   echo "TU_CLAVE_GEMINI" > ~/.config/captura/gemini_key
+   chmod 600 ~/.config/captura/gemini_key
+   ```
+
+- Puedes poner varias claves en `gemini_key`, una por línea: la primera es la principal y las demás se usan si esa falla.
+- Opcional: una clave de [OpenRouter](https://openrouter.ai/keys) en `~/.config/captura/openrouter_key`. Solo se usa si fallan todas las de Gemini.
+- En lugar de archivos, también valen las variables de entorno `GEMINI_API_KEY` y `OPENROUTER_API_KEY`.
+
+### 4. Probar desde la terminal
+
+Antes de crear el atajo, ejecuta `captura` (o `captura-api`) en una terminal. Deberías ver las notificaciones y la respuesta también impresa en la terminal.
+
+### 5. Asignar un atajo de teclado
+
+Crea un atajo personalizado con el comando `captura` (o `captura-api`). Si el escritorio no encuentra el comando, usa la ruta completa: `/home/<tu-usuario>/.local/bin/captura`.
+
+- **COSMIC:** Configuración → Teclado → Atajos de teclado → Atajos personalizados.
+- **GNOME:** Configuración → Teclado → Ver y personalizar atajos → Atajos personalizados.
+- **KDE Plasma:** Preferencias del sistema → Teclado → Atajos → Añadir nuevo → Orden o script.
+- **Sway / Hyprland:** añade una línea a tu configuración, por ejemplo `bindsym $mod+Shift+c exec captura` (Sway) o `bind = SUPER SHIFT, C, exec, captura` (Hyprland).
 
 ## Windows
 
-La carpeta `windows/` tiene la versión con Gemini (respaldo en OpenRouter). No abre ventanas ni quita el foco a la app en la que estás.
+### 1. Conseguir una clave de Gemini
 
-1. Copia `windows/captura.vbs` y `windows/captura-api.ps1` a una misma carpeta, por ejemplo `C:\Users\<tú>\captura\`.
-2. Guarda tu clave de Gemini en `%USERPROFILE%\.config\captura\gemini_key` (y opcionalmente la de OpenRouter en `openrouter_key`).
-3. Crea un acceso directo en el Escritorio o en el menú Inicio con este destino:
+Crea una en https://aistudio.google.com/apikey con tu cuenta de Google.
+
+### 2. Descargar
+
+En https://github.com/JRP-07/captura pulsa **Code → Download ZIP** y descomprímelo (o usa `git clone`). Copia `windows\captura.vbs` y `windows\captura-api.ps1` a una carpeta fija, por ejemplo `C:\Users\<tú>\captura\`. Los dos archivos tienen que estar juntos.
+
+### 3. Guardar la clave
+
+Abre **PowerShell** y ejecuta:
+
+```powershell
+New-Item -ItemType Directory -Force "$env:USERPROFILE\.config\captura"
+Set-Content "$env:USERPROFILE\.config\captura\gemini_key" "TU_CLAVE_GEMINI" -NoNewline
+```
+
+Igual que en Linux, puedes poner varias claves (una por línea) y una de OpenRouter en `openrouter_key`.
+
+### 4. Crear el acceso directo con atajo
+
+1. Clic derecho en el Escritorio → **Nuevo → Acceso directo**.
+2. Como ubicación pon:
 
    ```
    wscript.exe "C:\Users\<tú>\captura\captura.vbs"
    ```
 
-4. En las propiedades del acceso directo, asígnale una **Tecla de método abreviado** (por ejemplo `Ctrl+Alt+C`).
+3. Ponle un nombre (por ejemplo "Captura") y finaliza.
+4. Clic derecho en el acceso directo → **Propiedades** → en **Tecla de método abreviado** pulsa tu combinación (por ejemplo `Ctrl+Alt+C`) → **Aceptar**.
 
-Las capturas se guardan en `Imágenes\Capturas` y el registro en `%TEMP%\captura.log`. Las variables `PROMPT`, `MODELO` y `MODELO_OR` funcionan igual que en Linux.
+El atajo solo funciona si el acceso directo está en el **Escritorio** o en el **menú Inicio**.
+
+### 5. Probar
+
+Pulsa el atajo. Debe aparecer "Analizando…" y luego la respuesta, sin que se abra ninguna ventana. Si no pasa nada, mira [Problemas frecuentes](#problemas-frecuentes).
+
+## Uso
+
+- Pulsa el atajo con lo que quieras analizar visible en pantalla. Se captura **toda la pantalla** (todos los monitores en Windows).
+- La respuesta sale en la notificación. En Linux también queda en el registro, y si lo lanzaste desde la terminal, impresa ahí.
+- Para pedirle otra cosa, cambia el prompt. Por ejemplo, para traducir lo que ves:
+
+  ```bash
+  PROMPT="Traduce al inglés el texto de la pantalla" captura
+  ```
+
+  Puedes crear varios atajos con prompts distintos, por ejemplo uno con el comando `env PROMPT="Traduce al inglés el texto de la pantalla" captura`.
 
 ## Configuración
 
-Todo se ajusta con variables de entorno:
+Todo es opcional y se ajusta con variables de entorno:
 
-| Variable | Script | Por defecto |
+| Variable | Versión | Por defecto | Qué hace |
+|---|---|---|---|
+| `PROMPT` | todas | Resume lo que se ve, explica errores y responde preguntas, en español | Lo que se le pide a la IA |
+| `MODELO` | `captura` | `opus` | Modelo de Claude (`opus`, `sonnet`, `haiku`) |
+| `ESFUERZO` | `captura` | `low` | Esfuerzo de razonamiento de Claude (`low`, `medium`, `high`) |
+| `MODELO` | `captura-api` (Linux) | `gemini-2.5-flash` | Modelo de Gemini; si falla, prueba otros más ligeros |
+| `MODELO` | Windows | `gemini-flash-latest` | Modelo de Gemini; si falla, prueba `gemini-2.5-flash` y `gemini-2.5-flash-lite` |
+| `MODELO_OR` | `captura-api` y Windows | `google/gemma-3-27b-it:free` | Modelo de OpenRouter usado como último respaldo |
+
+**En Windows**, las variables se crean en Configuración → Sistema → Información → Configuración avanzada del sistema → Variables de entorno (variables de usuario). Ojo con `PROMPT`: en Windows esa variable también define cómo se ve la línea de `cmd`, así que si la cambias, tu `cmd` mostrará ese texto. Para cambiar el prompt en Windows es más seguro editar el texto por defecto dentro de `captura-api.ps1`.
+
+## Dónde quedan los archivos
+
+| | Linux | Windows |
 |---|---|---|
-| `PROMPT` | ambos | Resume lo que se ve, explica errores y responde preguntas (en español) |
-| `MODELO` | `captura` | `opus` |
-| `ESFUERZO` | `captura` | `low` |
-| `MODELO` | `captura-api` | `gemini-2.5-flash` |
-| `MODELO_OR` | `captura-api` | `google/gemma-3-27b-it:free` |
+| Capturas | `~/Imágenes/Capturas` | `Imágenes\Capturas` |
+| Registro | `/tmp/captura.log` | `%TEMP%\captura.log` |
+| Claves | `~/.config/captura/` | `%USERPROFILE%\.config\captura\` |
 
-Ejemplo:
+Las capturas no se borran solas: limpia esa carpeta de vez en cuando.
 
-```bash
-PROMPT="Traduce al inglés el texto de la pantalla" captura
-```
+## Problemas frecuentes
 
-Las capturas se guardan en `~/Imágenes/Capturas` y el registro en `/tmp/captura.log`.
+| Qué ves | Qué hacer |
+|---|---|
+| No pasa nada al pulsar el atajo | Prueba el comando en una terminal. Si funciona ahí, usa la ruta completa en el atajo. En Windows, revisa que el acceso directo esté en el Escritorio o en el menú Inicio |
+| "No se pudo tomar la captura" | Linux: instala una de las herramientas de capturas de la tabla. Revisa `/tmp/captura.log` |
+| "Faltan claves" | Crea el archivo `gemini_key` como se explica arriba, o define `GEMINI_API_KEY` |
+| "Claude no respondió" | Ejecuta `claude -p "hola"` en una terminal: si pide iniciar sesión, hazlo. Revisa `/tmp/captura.log` |
+| "Gemini no respondió" | Abre el registro: un error `400` o `403` suele ser una clave mal copiada; un `429` es que se agotó el límite gratuito (espera o añade otra clave) |
+| No aparecen notificaciones | Desactiva el modo "No molestar". En Windows, revisa que las notificaciones estén activadas en Configuración → Sistema → Notificaciones |
 
 ## Privacidad
 
-La captura completa de tu pantalla se envía al proveedor de IA que elijas. No lo uses con información sensible visible.
+La captura completa de tu pantalla se envía al proveedor de IA que uses (Anthropic, Google u OpenRouter). No la uses con contraseñas, datos bancarios u otra información sensible visible.
 
 ## Licencia
 
