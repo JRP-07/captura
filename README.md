@@ -1,5 +1,7 @@
 # captura
 
+[English](README.en.md)
+
 Toma una captura de pantalla con un atajo de teclado, se la manda a una IA y muestra la respuesta en una notificación. Sin abrir ventanas ni robar el foco.
 
 Útil para entender un error en la terminal, resumir lo que hay en pantalla o responder una pregunta que tienes delante.
